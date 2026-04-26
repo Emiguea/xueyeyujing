@@ -18,12 +18,12 @@ body {
 }
 
 .header {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: linear-gradient(135deg, #1e3a5f 0%, #2d5a87 100%);
     color: white;
     padding: 24px 0;
     margin-bottom: 24px;
     border-radius: 0 0 16px 16px;
-    box-shadow: 0 4px 20px rgba(102, 126, 234, 0.3);
+    box-shadow: 0 4px 20px rgba(30, 58, 95, 0.3);
 }
 
 .header-title {
@@ -66,7 +66,7 @@ body {
 
 .nav-tab.active {
     background: white;
-    color: #667eea;
+    color: #1e3a5f;
     font-weight: 500;
 }
 
@@ -105,8 +105,20 @@ body {
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
 }
 
-.stat-card.warning {
+.stat-card.students-card {
+    border-left: 4px solid #1890ff;
+}
+
+.stat-card.scores-card {
+    border-left: 4px solid #52c41a;
+}
+
+.stat-card.high-risk-card {
     border-left: 4px solid #f5222d;
+}
+
+.stat-card.model-card {
+    border-left: 4px solid #722ed1;
 }
 
 .stat-icon {
@@ -230,7 +242,7 @@ body {
 }
 
 .btn-primary {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: linear-gradient(135deg, #1e3a5f 0%, #2d5a87 100%);
     color: white;
 }
 
@@ -256,12 +268,12 @@ body {
 
 .btn-outline {
     background: white;
-    color: #667eea;
-    border: 1px solid #667eea;
+    color: #1e3a5f;
+    border: 1px solid #1e3a5f;
 }
 
 .btn-outline:hover {
-    background: #667eea;
+    background: #1e3a5f;
     color: white;
 }
 
@@ -293,7 +305,7 @@ body {
 
 .search-bar input:focus {
     outline: none;
-    border-color: #667eea;
+    border-color: #1e3a5f;
 }
 
 .table-container {
@@ -373,14 +385,14 @@ body {
 }
 
 .pagination button:hover:not(:disabled) {
-    border-color: #667eea;
-    color: #667eea;
+    border-color: #1e3a5f;
+    color: #1e3a5f;
 }
 
 .pagination button.active {
-    background: #667eea;
+    background: #1e3a5f;
     color: white;
-    border-color: #667eea;
+    border-color: #1e3a5f;
 }
 
 .pagination button:disabled {
@@ -428,7 +440,7 @@ body {
 .form-group select:focus,
 .form-group textarea:focus {
     outline: none;
-    border-color: #667eea;
+    border-color: #1e3a5f;
 }
 
 .form-row {
@@ -543,7 +555,7 @@ body {
 .metric-item .metric-value {
     font-size: 1.5rem;
     font-weight: 600;
-    color: #667eea;
+    color: #1e3a5f;
 }
 
 .tree-info {
@@ -672,8 +684,8 @@ body {
 
 .file-upload-area:hover,
 .file-upload-area.dragover {
-    border-color: #667eea;
-    background: #f8f9ff;
+    border-color: #1e3a5f;
+    background: #f0f5fa;
 }
 
 .file-upload-area .icon {
