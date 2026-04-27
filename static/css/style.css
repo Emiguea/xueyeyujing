@@ -824,3 +824,297 @@ body {
         grid-template-columns: 1fr 1fr;
     }
 }
+
+.alert-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 16px;
+}
+
+.alert-stat-card {
+    background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+    padding: 20px;
+    border-radius: 12px;
+    text-align: center;
+    border-left: 4px solid #64748b;
+}
+
+.alert-stat-card.high-severity {
+    background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+    border-left-color: #ef4444;
+}
+
+.alert-stat-value {
+    font-size: 2rem;
+    font-weight: 700;
+    color: #1e3a5f;
+}
+
+.alert-stat-card.high-severity .alert-stat-value {
+    color: #dc2626;
+}
+
+.alert-stat-label {
+    font-size: 0.9rem;
+    color: #64748b;
+    margin-top: 4px;
+}
+
+.gpa-input-row,
+.score-input-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.gpa-input-row input,
+.score-input-row input {
+    padding: 8px 12px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font-size: 0.85rem;
+}
+
+.gpa-semester,
+.score-subject {
+    flex: 1;
+}
+
+.gpa-value,
+.score-current,
+.score-previous {
+    width: 80px;
+}
+
+.comprehensive-risk-display {
+    display: flex;
+    align-items: center;
+    gap: 40px;
+    padding: 24px;
+    background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+    border-radius: 16px;
+    margin-bottom: 24px;
+}
+
+.risk-score-circle {
+    width: 160px;
+    height: 160px;
+    border-radius: 50%;
+    background: conic-gradient(#52c41a 0deg, #52c41a 72deg, #faad14 72deg, #faad14 144deg, #ff4d4f 144deg, #ff4d4f 216deg, #cf1322 216deg, #cf1322 360deg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+}
+
+.risk-score-circle::after {
+    content: '';
+    position: absolute;
+    width: 130px;
+    height: 130px;
+    border-radius: 50%;
+    background: white;
+}
+
+.risk-score-circle .score-value {
+    position: relative;
+    z-index: 1;
+    font-size: 2.5rem;
+    font-weight: 700;
+    color: #1e3a5f;
+}
+
+.risk-score-circle .score-label {
+    position: absolute;
+    z-index: 1;
+    bottom: 45px;
+    font-size: 0.85rem;
+    color: #64748b;
+}
+
+.risk-info-detail {
+    flex: 1;
+}
+
+.risk-level-badge {
+    display: inline-block;
+    padding: 8px 24px;
+    border-radius: 24px;
+    font-size: 1.1rem;
+    font-weight: 600;
+    margin-bottom: 12px;
+}
+
+.risk-level-badge.low {
+    background: #f6ffed;
+    color: #52c41a;
+    border: 2px solid #b7eb8f;
+}
+
+.risk-level-badge.medium {
+    background: #fffbe6;
+    color: #faad14;
+    border: 2px solid #ffe58f;
+}
+
+.risk-level-badge.high {
+    background: #fff2f0;
+    color: #ff4d4f;
+    border: 2px solid #ffccc7;
+}
+
+.risk-level-badge.very-high {
+    background: #fff1f0;
+    color: #cf1322;
+    border: 2px solid #ffa39e;
+}
+
+.risk-description {
+    font-size: 1rem;
+    color: #64748b;
+    line-height: 1.6;
+}
+
+.component-analysis {
+    background: white;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 24px;
+}
+
+.component-analysis h4 {
+    margin-bottom: 20px;
+    color: #1e3a5f;
+}
+
+.component-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.component-bar-item {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.component-bar-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.component-bar-header span:first-child {
+    font-weight: 500;
+    color: #333;
+}
+
+.score-text {
+    font-weight: 600;
+    color: #1e3a5f;
+}
+
+.bar-container {
+    height: 20px;
+    background: #f0f0f0;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.bar-fill {
+    height: 100%;
+    border-radius: 10px;
+    transition: width 0.5s ease;
+}
+
+.bar-fill.gpa-bar {
+    background: linear-gradient(90deg, #1890ff 0%, #69c0ff 100%);
+}
+
+.bar-fill.drop-bar {
+    background: linear-gradient(90deg, #faad14 0%, #ffc53d 100%);
+}
+
+.bar-fill.chain-bar {
+    background: linear-gradient(90deg, #ff4d4f 0%, #ff7875 100%);
+}
+
+.intervention-suggestions {
+    background: linear-gradient(135deg, #f0f7ff 0%, #e6f4ff 100%);
+    border-radius: 12px;
+    padding: 20px;
+    border-left: 4px solid #1890ff;
+}
+
+.intervention-suggestions h4 {
+    margin-bottom: 12px;
+    color: #1e3a5f;
+}
+
+.intervention-suggestions ul {
+    list-style: none;
+    padding: 0;
+}
+
+.intervention-suggestions li {
+    padding: 8px 0;
+    padding-left: 24px;
+    position: relative;
+    color: #333;
+    border-bottom: 1px solid rgba(24, 144, 255, 0.1);
+}
+
+.intervention-suggestions li:last-child {
+    border-bottom: none;
+}
+
+.intervention-suggestions li::before {
+    content: '💡';
+    position: absolute;
+    left: 0;
+}
+
+.severity-badge {
+    padding: 4px 12px;
+    border-radius: 12px;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.severity-badge.level-1 {
+    background: #e6f7ff;
+    color: #1890ff;
+}
+
+.severity-badge.level-2 {
+    background: #fffbe6;
+    color: #faad14;
+}
+
+.severity-badge.level-3 {
+    background: #fff2f0;
+    color: #ff4d4f;
+}
+
+.alert-type-badge {
+    padding: 4px 12px;
+    border-radius: 12px;
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.alert-type-badge.score {
+    background: #e6f7ff;
+    color: #1890ff;
+}
+
+.alert-type-badge.chain {
+    background: #fff7e6;
+    color: #fa8c16;
+}
+
+.alert-type-badge.comprehensive {
+    background: #f9f0ff;
+    color: #722ed1;
+}

@@ -35,6 +35,8 @@ function initTabs() {
                 loadStudents();
             } else if (targetTab === 'model') {
                 loadModelInfo();
+            } else if (targetTab === 'advanced') {
+                initAdvancedTab();
             }
         });
     });
@@ -301,11 +303,9 @@ async function loadRiskStudents() {
 async function loadStudents(page = 1) {
     currentPage = page;
     try {
-        const url = new URL(`${API_BASE}/api/students`);
-        url.searchParams.append('page', page);
-        url.searchParams.append('per_page', 10);
+        let url = `${API_BASE}/api/students?page=${page}&per_page=10`;
         if (searchQuery) {
-            url.searchParams.append('search', searchQuery);
+            url += `&search=${encodeURIComponent(searchQuery)}`;
         }
         
         const response = await fetch(url);
@@ -913,4 +913,532 @@ function exportRiskStudents() {
     
     window.open(url, '_blank');
     showToast('正在导出预警学生名单...', 'info');
+}
+
+let dependencyGraphChart = null;
+
+function initAdvancedTab() {
+    loadActiveAlerts();
+    loadDependencyGraph();
+    initComprehensiveForm();
+}
+
+async function loadActiveAlerts() {
+    try {
+        const response = await fetch(`${API_BASE}/api/alerts/active`);
+        const data = await response.json();
+        
+        if (data.success) {
+            updateAlertStats(data.data.summary);
+            updateAlertsTable(data.data);
+        }
+    } catch (error) {
+        console.error('加载预警列表失败:', error);
+    }
+}
+
+function updateAlertStats(summary) {
+    document.getElementById('alert-score-count').textContent = summary.total_score_alerts || 0;
+    document.getElementById('alert-chain-count').textContent = summary.total_chain_alerts || 0;
+    document.getElementById('alert-comp-count').textContent = summary.total_comp_alerts || 0;
+    document.getElementById('alert-high-count').textContent = summary.high_severity || 0;
+}
+
+function updateAlertsTable(data) {
+    const tbody = document.getElementById('alerts-tbody');
+    const allAlerts = [];
+    
+    (data.score_alerts || []).forEach(alert => {
+        allAlerts.push({
+            type: 'score',
+            type_name: '单科预警',
+            ...alert
+        });
+    });
+    
+    (data.chain_alerts || []).forEach(alert => {
+        allAlerts.push({
+            type: 'chain',
+            type_name: '连锁预警',
+            severity: 2,
+            description: `${alert.root_course} → ${alert.affected_course}`,
+            ...alert
+        });
+    });
+    
+    (data.comprehensive_alerts || []).forEach(alert => {
+        allAlerts.push({
+            type: 'comprehensive',
+            type_name: '综合预警',
+            severity: alert.risk_level,
+            description: `风险分: ${alert.comprehensive_risk_score}`,
+            ...alert
+        });
+    });
+    
+    if (allAlerts.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="no-data">暂无预警数据</td></tr>';
+        return;
+    }
+    
+    allAlerts.sort((a, b) => (b.severity || 0) - (a.severity || 0));
+    
+    tbody.innerHTML = allAlerts.map(alert => {
+        const severityClass = `level-${alert.severity || 1}`;
+        const severityText = {1: '轻度', 2: '中度', 3: '重度'}[alert.severity] || '未知';
+        
+        return `
+            <tr>
+                <td><span class="alert-type-badge ${alert.type}">${alert.type_name}</span></td>
+                <td>${alert.student_id || '-'}</td>
+                <td>${alert.alert_description || alert.description || '-'}</td>
+                <td><span class="severity-badge ${severityClass}">${severityText}</span></td>
+                <td>${alert.created_at || '-'}</td>
+                <td>
+                    <button class="btn btn-outline" style="padding: 4px 10px; font-size: 0.8rem;"
+                            onclick="resolveAlert(${alert.id}, '${alert.type}')">处理</button>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+async function resolveAlert(alertId, alertType) {
+    if (!confirm('确定要标记该预警为已处理吗？')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch(`${API_BASE}/api/alerts/resolve/${alertId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ alert_type: alertType })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            showToast('预警已处理', 'success');
+            loadActiveAlerts();
+        } else {
+            showToast(data.message || '处理失败', 'error');
+        }
+    } catch (error) {
+        console.error('处理预警失败:', error);
+        showToast('处理失败', 'error');
+    }
+}
+
+function refreshAlerts() {
+    loadActiveAlerts();
+    showToast('已刷新预警列表', 'info');
+}
+
+async function loadDependencyGraph() {
+    try {
+        const response = await fetch(`${API_BASE}/api/dependency-graph`);
+        const data = await response.json();
+        
+        if (data.success && data.data.nodes.length > 0) {
+            renderDependencyGraph(data.data);
+        } else {
+            const container = document.getElementById('dependency-graph');
+            if (container) {
+                container.innerHTML = '<div style="display: flex; align-items: center; justify-content: center; height: 100%; color: #999;">暂无课程依赖数据，请先添加课程和先修课关系</div>';
+            }
+        }
+    } catch (error) {
+        console.error('加载依赖图谱失败:', error);
+    }
+}
+
+function renderDependencyGraph(graphData) {
+    const container = document.getElementById('dependency-graph');
+    if (!container) return;
+    
+    if (!dependencyGraphChart) {
+        dependencyGraphChart = echarts.init(container);
+    }
+    
+    const nodes = graphData.nodes.map((node, index) => ({
+        id: node.id,
+        name: node.name,
+        symbolSize: 60,
+        category: node.category || 'general',
+        draggable: true,
+        itemStyle: {
+            color: getCategoryColor(node.category)
+        },
+        label: {
+            show: true,
+            fontSize: 12,
+            formatter: '{b}'
+        }
+    }));
+    
+    const links = graphData.links.map(link => ({
+        source: link.source,
+        target: link.target,
+        lineStyle: {
+            color: link.dependency_level === 'strong' ? '#ff4d4f' : '#faad14',
+            width: link.dependency_level === 'strong' ? 3 : 2,
+            curveness: 0.2
+        },
+        label: {
+            show: link.min_grade > 60,
+            formatter: `≥${link.min_grade}分`,
+            fontSize: 10
+        }
+    }));
+    
+    const categories = [
+        { name: 'general' },
+        { name: 'major' },
+        { name: 'elective' }
+    ];
+    
+    const option = {
+        title: {
+            text: '先修课依赖关系图谱',
+            subtext: '拖拽节点可调整位置',
+            left: 'center'
+        },
+        tooltip: {
+            trigger: 'item',
+            formatter: function(params) {
+                if (params.dataType === 'edge') {
+                    return `${params.data.source} → ${params.data.target}<br/>最低成绩: ${params.data.lineStyle.min_grade || 60}分`;
+                }
+                return params.data.name;
+            }
+        },
+        legend: {
+            data: ['general', 'major', 'elective'],
+            bottom: 10
+        },
+        series: [{
+            type: 'graph',
+            layout: 'force',
+            symbolSize: 50,
+            roam: true,
+            label: {
+                show: true,
+                position: 'bottom'
+            },
+            edgeSymbol: ['none', 'arrow'],
+            edgeSymbolSize: [4, 10],
+            edgeLabel: {
+                fontSize: 10
+            },
+            force: {
+                repulsion: 400,
+                edgeLength: 120
+            },
+            draggable: true,
+            data: nodes,
+            links: links,
+            categories: categories,
+            lineStyle: {
+                opacity: 0.9,
+                width: 2,
+                curveness: 0.2
+            }
+        }]
+    };
+    
+    dependencyGraphChart.setOption(option);
+    
+    window.addEventListener('resize', function() {
+        if (dependencyGraphChart) {
+            dependencyGraphChart.resize();
+        }
+    });
+}
+
+function getCategoryColor(category) {
+    const colors = {
+        'general': '#1890ff',
+        'major': '#52c41a',
+        'elective': '#722ed1'
+    };
+    return colors[category] || '#1890ff';
+}
+
+function showAddCourseModal() {
+    const modalBody = `
+        <form id="add-course-form">
+            <div class="form-group">
+                <label>课程代码 *</label>
+                <input type="text" id="course-code" required placeholder="如: CS101">
+            </div>
+            <div class="form-group">
+                <label>课程名称 *</label>
+                <input type="text" id="course-name" required placeholder="如: 高等数学">
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>学分</label>
+                    <input type="number" id="course-credits" min="0.5" max="10" step="0.5" value="3.0">
+                </div>
+                <div class="form-group">
+                    <label>课程类型</label>
+                    <select id="course-type">
+                        <option value="general">公共课</option>
+                        <option value="major">专业课</option>
+                        <option value="elective">选修课</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>所属院系</label>
+                <input type="text" id="course-dept" placeholder="如: 计算机科学与技术学院">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="closeModal()">取消</button>
+                <button type="submit" class="btn btn-primary">添加</button>
+            </div>
+        </form>
+    `;
+    
+    showModal('添加课程', modalBody);
+    
+    document.getElementById('add-course-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        const courseData = {
+            course_code: document.getElementById('course-code').value,
+            course_name: document.getElementById('course-name').value,
+            credits: parseFloat(document.getElementById('course-credits').value),
+            course_type: document.getElementById('course-type').value,
+            department: document.getElementById('course-dept').value
+        };
+        
+        try {
+            const response = await fetch(`${API_BASE}/api/courses`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(courseData)
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                showToast('课程添加成功', 'success');
+                closeModal();
+                loadDependencyGraph();
+            } else {
+                showToast(data.message || '添加失败', 'error');
+            }
+        } catch (error) {
+            console.error('添加课程失败:', error);
+            showToast('添加失败', 'error');
+        }
+    });
+}
+
+function showAddPrereqModal() {
+    const modalBody = `
+        <form id="add-prereq-form">
+            <div class="form-group">
+                <label>目标课程代码 *</label>
+                <input type="text" id="prereq-target-code" required placeholder="如: CS201">
+            </div>
+            <div class="form-group">
+                <label>先修课程代码 *</label>
+                <input type="text" id="prereq-source-code" required placeholder="如: CS101">
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>最低要求成绩</label>
+                    <input type="number" id="prereq-min-grade" min="0" max="100" value="60">
+                </div>
+                <div class="form-group">
+                    <label>依赖强度</label>
+                    <select id="prereq-level">
+                        <option value="strong">强依赖</option>
+                        <option value="medium">中等依赖</option>
+                        <option value="weak">弱依赖</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="closeModal()">取消</button>
+                <button type="submit" class="btn btn-primary">添加依赖</button>
+            </div>
+        </form>
+    `;
+    
+    showModal('添加先修课依赖', modalBody);
+    
+    document.getElementById('add-prereq-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        const prereqData = {
+            course_code: document.getElementById('prereq-target-code').value,
+            prerequisite_code: document.getElementById('prereq-source-code').value,
+            min_grade: parseFloat(document.getElementById('prereq-min-grade').value),
+            dependency_level: document.getElementById('prereq-level').value
+        };
+        
+        try {
+            const response = await fetch(`${API_BASE}/api/prerequisites`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(prereqData)
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                showToast('先修课依赖添加成功', 'success');
+                closeModal();
+                loadDependencyGraph();
+            } else {
+                showToast(data.message || '添加失败', 'error');
+            }
+        } catch (error) {
+            console.error('添加先修课依赖失败:', error);
+            showToast('添加失败', 'error');
+        }
+    });
+}
+
+function addGPAInput() {
+    const container = document.getElementById('gpa-inputs-container');
+    const newRow = document.createElement('div');
+    newRow.className = 'gpa-input-row';
+    newRow.innerHTML = `
+        <input type="text" class="gpa-semester" placeholder="学期 (如: 2023-2)">
+        <input type="number" class="gpa-value" min="0" max="4" step="0.1" placeholder="GPA">
+    `;
+    container.appendChild(newRow);
+}
+
+function addScoreInput() {
+    const container = document.getElementById('score-inputs-container');
+    const newRow = document.createElement('div');
+    newRow.className = 'score-input-row';
+    newRow.innerHTML = `
+        <input type="text" class="score-subject" placeholder="科目">
+        <input type="number" class="score-current" min="0" max="100" placeholder="当前成绩">
+        <input type="number" class="score-previous" min="0" max="100" placeholder="上次成绩">
+    `;
+    container.appendChild(newRow);
+}
+
+function initComprehensiveForm() {
+    const form = document.getElementById('comprehensive-analyze-form');
+    if (form) {
+        form.addEventListener('submit', handleComprehensiveAnalyze);
+    }
+}
+
+async function handleComprehensiveAnalyze(e) {
+    e.preventDefault();
+    
+    const studentId = document.getElementById('comp-student-id').value;
+    const studentName = document.getElementById('comp-student-name').value;
+    
+    const gpaSemesters = document.querySelectorAll('.gpa-semester');
+    const gpaValues = document.querySelectorAll('.gpa-value');
+    const gpa_records = [];
+    
+    gpaSemesters.forEach((semester, i) => {
+        if (semester.value && gpaValues[i].value) {
+            gpa_records.push({
+                semester: semester.value,
+                gpa: parseFloat(gpaValues[i].value)
+            });
+        }
+    });
+    
+    const scoreSubjects = document.querySelectorAll('.score-subject');
+    const scoreCurrents = document.querySelectorAll('.score-current');
+    const scorePreviouses = document.querySelectorAll('.score-previous');
+    const score_records = [];
+    
+    scoreSubjects.forEach((subject, i) => {
+        if (subject.value) {
+            score_records.push({
+                subject: subject.value,
+                score: scoreCurrents[i].value ? parseFloat(scoreCurrents[i].value) : null,
+                previous_score: scorePreviouses[i].value ? parseFloat(scorePreviouses[i].value) : null
+            });
+        }
+    });
+    
+    const requestData = {
+        student: {
+            student_id: studentId,
+            name: studentName
+        },
+        gpa_records: gpa_records,
+        score_records: score_records
+    };
+    
+    if (gpa_records.length === 0 && score_records.length === 0) {
+        showToast('请至少输入一组GPA或成绩数据', 'warning');
+        return;
+    }
+    
+    try {
+        const response = await fetch(`${API_BASE}/api/analyze/comprehensive`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(requestData)
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            displayComprehensiveResult(data.data);
+            showToast('综合风险分析完成', 'success');
+        } else {
+            showToast(data.message || '分析失败', 'error');
+        }
+    } catch (error) {
+        console.error('综合风险分析失败:', error);
+        showToast('分析失败', 'error');
+    }
+}
+
+function displayComprehensiveResult(result) {
+    const container = document.getElementById('comprehensive-result');
+    const compRisk = result.comprehensive_risk;
+    const components = compRisk.component_scores;
+    
+    document.getElementById('final-risk-score').textContent = compRisk.comprehensive_risk_score;
+    
+    const riskLevel = compRisk.risk_level;
+    const levelClass = ['low', 'medium', 'high', 'very-high'][riskLevel] || 'low';
+    const levelText = ['低风险', '中风险', '高风险', '极高风险'][riskLevel] || '低风险';
+    
+    const levelBadge = document.getElementById('risk-level-badge');
+    levelBadge.className = 'risk-level-badge ' + levelClass;
+    document.getElementById('risk-level-text').textContent = levelText;
+    document.getElementById('risk-description').textContent = compRisk.risk_info?.name || levelText;
+    
+    const gpaScore = components.gpa_trend?.raw || 0;
+    const dropScore = components.score_drop?.raw || 0;
+    const chainScore = components.chain_risk?.raw || 0;
+    
+    document.getElementById('gpa-risk-score').textContent = gpaScore;
+    document.getElementById('drop-risk-score').textContent = dropScore;
+    document.getElementById('chain-risk-score').textContent = chainScore;
+    
+    document.getElementById('gpa-bar').style.width = gpaScore + '%';
+    document.getElementById('drop-bar').style.width = dropScore + '%';
+    document.getElementById('chain-bar').style.width = chainScore + '%';
+    
+    const suggestionsList = document.getElementById('suggestions-list');
+    const suggestions = compRisk.intervention_suggestions || [];
+    
+    if (suggestions.length > 0) {
+        suggestionsList.innerHTML = suggestions.map(s => `<li>${s}</li>`).join('');
+    } else {
+        suggestionsList.innerHTML = '<li>暂无特殊建议</li>';
+    }
+    
+    container.style.display = 'block';
+    container.scrollIntoView({ behavior: 'smooth' });
 }

@@ -1,12 +1,17 @@
 import os
 import pandas as pd
+import numpy as np
 from datetime import datetime
 from flask import Flask, render_template, request, jsonify, send_file
 from werkzeug.utils import secure_filename
 from config import Config
 from models.database import db, Student, Score, Attendance, Prediction, PredictionFeature
+from models.database import Course, Prerequisite, GPATrend, ScoreAlert, ChainAlert, ComprehensiveAlert
 from models.decision_tree import AcademicWarningModel, generate_sample_data
+from models.advanced_analysis import GPATrendAnalyzer, ScoreDropAnalyzer, PrerequisiteDependencyAnalyzer
+from models.advanced_analysis import ComprehensiveRiskCalculator, AdvancedEarlyWarningSystem
 import io
+import json
 
 app = Flask(__name__)
 app.config.from_object(Config)
@@ -469,6 +474,465 @@ def get_model_info():
                 'feature_importance': model.get_feature_importance(),
                 'tree_structure': model.get_tree_structure(),
                 'tree_text': model.get_tree_structure(as_text=True)
+            }
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/courses', methods=['GET', 'POST'])
+def manage_courses():
+    if request.method == 'GET':
+        courses = Course.query.all()
+        return jsonify({
+            'success': True,
+            'data': [c.to_dict() for c in courses]
+        })
+    else:
+        data = request.get_json()
+        
+        if Course.query.filter_by(course_code=data.get('course_code')).first():
+            return jsonify({'success': False, 'message': '课程代码已存在'}), 400
+        
+        course = Course(
+            course_code=data.get('course_code'),
+            course_name=data.get('course_name'),
+            credits=data.get('credits', 1.0),
+            course_type=data.get('course_type'),
+            department=data.get('department'),
+            description=data.get('description')
+        )
+        
+        db.session.add(course)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': '课程添加成功',
+            'data': course.to_dict()
+        })
+
+@app.route('/api/prerequisites', methods=['GET', 'POST'])
+def manage_prerequisites():
+    if request.method == 'GET':
+        prereqs = Prerequisite.query.all()
+        result = []
+        for p in prereqs:
+            course = Course.query.get(p.course_id)
+            prereq_course = Course.query.get(p.prerequisite_id)
+            result.append({
+                **p.to_dict(),
+                'course_code': course.course_code if course else None,
+                'course_name': course.course_name if course else None,
+                'prerequisite_code': prereq_course.course_code if prereq_course else None,
+                'prerequisite_name': prereq_course.course_name if prereq_course else None
+            })
+        return jsonify({'success': True, 'data': result})
+    else:
+        data = request.get_json()
+        
+        course = Course.query.filter_by(course_code=data.get('course_code')).first()
+        prereq_course = Course.query.filter_by(course_code=data.get('prerequisite_code')).first()
+        
+        if not course or not prereq_course:
+            return jsonify({'success': False, 'message': '课程不存在'}), 400
+        
+        existing = Prerequisite.query.filter_by(
+            course_id=course.id,
+            prerequisite_id=prereq_course.id
+        ).first()
+        
+        if existing:
+            return jsonify({'success': False, 'message': '先修课关系已存在'}), 400
+        
+        prereq = Prerequisite(
+            course_id=course.id,
+            prerequisite_id=prereq_course.id,
+            min_grade=data.get('min_grade', 60.0),
+            dependency_level=data.get('dependency_level', 'strong')
+        )
+        
+        db.session.add(prereq)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': '先修课关系添加成功',
+            'data': prereq.to_dict()
+        })
+
+@app.route('/api/gpa-trend/<student_id>', methods=['GET', 'POST'])
+def manage_gpa_trend(student_id):
+    if request.method == 'GET':
+        student = Student.query.filter_by(student_id=student_id).first()
+        if not student:
+            return jsonify({'success': False, 'message': '学生不存在'}), 404
+        
+        gpa_records = GPATrend.query.filter_by(student_id=student_id).order_by(GPATrend.semester).all()
+        
+        analyzer = GPATrendAnalyzer()
+        analysis = analyzer.analyze_student_trend([g.to_dict() for g in gpa_records])
+        
+        return jsonify({
+            'success': True,
+            'data': {
+                'gpa_records': [g.to_dict() for g in gpa_records],
+                'analysis': analysis
+            }
+        })
+    else:
+        data = request.get_json()
+        
+        student = Student.query.filter_by(student_id=student_id).first()
+        if not student:
+            return jsonify({'success': False, 'message': '学生不存在'}), 404
+        
+        gpa = GPATrend(
+            student_id=student_id,
+            semester=data.get('semester'),
+            gpa=data.get('gpa'),
+            gpa_100=data.get('gpa_100'),
+            total_credits=data.get('total_credits', 0),
+            earned_credits=data.get('earned_credits', 0)
+        )
+        
+        db.session.add(gpa)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': 'GPA记录添加成功',
+            'data': gpa.to_dict()
+        })
+
+@app.route('/api/analyze/gpa-trend/<student_id>', methods=['POST'])
+def analyze_gpa_trend(student_id):
+    try:
+        student = Student.query.filter_by(student_id=student_id).first()
+        if not student:
+            return jsonify({'success': False, 'message': '学生不存在'}), 404
+        
+        data = request.get_json() or {}
+        gpa_records = data.get('gpa_records', [])
+        
+        if not gpa_records:
+            db_records = GPATrend.query.filter_by(student_id=student_id).order_by(GPATrend.semester).all()
+            gpa_records = [g.to_dict() for g in db_records]
+        
+        analyzer = GPATrendAnalyzer()
+        analysis = analyzer.analyze_student_trend(gpa_records)
+        
+        if analysis['has_warning']:
+            for warning in analysis['warnings']:
+                existing = GPATrend.query.filter_by(
+                    student_id=student_id,
+                    semester=warning.get('semester', '')
+                ).first()
+                
+                if existing:
+                    existing.is_warning = True
+                    existing.warning_level = analysis['warning_level']
+                    existing.trend_change = warning.get('drop_amount', 0)
+                    db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'data': analysis
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/analyze/score-drop', methods=['POST'])
+def analyze_score_drop():
+    try:
+        data = request.get_json()
+        
+        student_id = data.get('student_id')
+        scores = data.get('scores', [])
+        class_stats = data.get('class_stats', {})
+        
+        analyzer = ScoreDropAnalyzer()
+        analysis = analyzer.analyze_student_scores(scores, class_stats)
+        
+        if analysis['has_alerts'] and student_id:
+            for alert in analysis['alerts']:
+                score_alert = ScoreAlert(
+                    student_id=student_id,
+                    subject=alert.get('subject', ''),
+                    alert_type=alert.get('alert_type', ''),
+                    alert_description=alert.get('alert_description', ''),
+                    current_score=alert.get('current_score'),
+                    previous_score=alert.get('previous_score'),
+                    score_drop=alert.get('score_drop'),
+                    drop_percentage=alert.get('drop_percentage'),
+                    comparison_type=alert.get('comparison_type', ''),
+                    severity=alert.get('severity', 1)
+                )
+                db.session.add(score_alert)
+            db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'data': analysis
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/analyze/prerequisite-chain', methods=['POST'])
+def analyze_prerequisite_chain():
+    try:
+        data = request.get_json()
+        
+        student_id = data.get('student_id')
+        student_scores = data.get('scores', [])
+        prerequisites = data.get('prerequisites', [])
+        courses = data.get('courses', [])
+        target_course = data.get('target_course')
+        
+        if not prerequisites:
+            db_prereqs = Prerequisite.query.all()
+            prerequisites = []
+            for p in db_prereqs:
+                course = Course.query.get(p.course_id)
+                prereq_course = Course.query.get(p.prerequisite_id)
+                prerequisites.append({
+                    'course_code': course.course_code if course else '',
+                    'prerequisite_code': prereq_course.course_code if prereq_course else '',
+                    'min_grade': p.min_grade,
+                    'dependency_level': p.dependency_level
+                })
+        
+        analyzer = PrerequisiteDependencyAnalyzer()
+        analyzer.build_graph(prerequisites, courses)
+        
+        analysis = analyzer.analyze_student_prerequisites(
+            student_id or '',
+            student_scores,
+            target_course
+        )
+        
+        if analysis['has_chain_risk'] and student_id:
+            for alert in analysis['chain_alerts']:
+                chain_alert = ChainAlert(
+                    student_id=student_id,
+                    root_course=alert.get('root_course', ''),
+                    root_course_score=alert.get('root_course_score'),
+                    affected_course=alert.get('affected_course', ''),
+                    affected_course_score=alert.get('affected_course_score'),
+                    dependency_chain=alert.get('dependency_chain', ''),
+                    chain_length=alert.get('chain_length', 0),
+                    risk_estimate=alert.get('risk_estimate'),
+                    intervention_suggestion=alert.get('intervention_suggestion', '')
+                )
+                db.session.add(chain_alert)
+            db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'data': analysis
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/analyze/comprehensive', methods=['POST'])
+def analyze_comprehensive_risk():
+    try:
+        data = request.get_json()
+        
+        student_data = data.get('student', {})
+        gpa_records = data.get('gpa_records', [])
+        score_records = data.get('score_records', [])
+        class_stats = data.get('class_stats', {})
+        prerequisites = data.get('prerequisites', [])
+        courses = data.get('courses', [])
+        decision_tree_result = data.get('decision_tree_result')
+        weights = data.get('weights')
+        
+        student_id = student_data.get('student_id')
+        
+        gpa_analyzer = GPATrendAnalyzer()
+        gpa_result = gpa_analyzer.analyze_student_trend(gpa_records)
+        
+        drop_analyzer = ScoreDropAnalyzer()
+        drop_result = drop_analyzer.analyze_student_scores(score_records, class_stats)
+        
+        prereq_analyzer = PrerequisiteDependencyAnalyzer()
+        if prerequisites:
+            prereq_analyzer.build_graph(prerequisites, courses)
+        chain_result = prereq_analyzer.analyze_student_prerequisites(
+            student_id or '', score_records
+        )
+        
+        risk_calculator = ComprehensiveRiskCalculator(weights) if weights else ComprehensiveRiskCalculator()
+        
+        dt_risk = decision_tree_result.get('risk_level') if decision_tree_result else None
+        dt_prob = decision_tree_result.get('risk_probability') if decision_tree_result else None
+        
+        comprehensive_result = risk_calculator.calculate(
+            gpa_trend_score=gpa_result.get('gpa_trend_score', 0),
+            score_drop_score=drop_result.get('drop_score', 0),
+            chain_risk_score=chain_result.get('chain_risk_score', 0),
+            decision_tree_risk=dt_risk,
+            decision_tree_prob=dt_prob
+        )
+        
+        if student_id:
+            existing = ComprehensiveAlert.query.filter_by(
+                student_id=student_id
+            ).order_by(ComprehensiveAlert.created_at.desc()).first()
+            
+            if existing and (datetime.utcnow() - existing.created_at).total_seconds() < 3600:
+                pass
+            else:
+                comp_alert = ComprehensiveAlert(
+                    student_id=student_id,
+                    comprehensive_risk_score=comprehensive_result['comprehensive_risk_score'],
+                    risk_level=comprehensive_result['risk_level'],
+                    gpa_trend_score=gpa_result.get('gpa_trend_score', 0),
+                    score_drop_score=drop_result.get('drop_score', 0),
+                    chain_risk_score=chain_result.get('chain_risk_score', 0),
+                    decision_tree_risk=dt_risk,
+                    decision_tree_probability=dt_prob,
+                    intervention_priority=comprehensive_result['intervention_priority'],
+                    intervention_suggestions=json.dumps(comprehensive_result['intervention_suggestions'], ensure_ascii=False)
+                )
+                db.session.add(comp_alert)
+                db.session.commit()
+        
+        all_warnings = []
+        all_warnings.extend(gpa_result.get('warnings', []))
+        all_warnings.extend(drop_result.get('alerts', []))
+        all_warnings.extend(chain_result.get('chain_alerts', []))
+        
+        return jsonify({
+            'success': True,
+            'data': {
+                'comprehensive_risk': comprehensive_result,
+                'gpa_analysis': gpa_result,
+                'score_drop_analysis': drop_result,
+                'chain_risk_analysis': chain_result,
+                'all_warnings': all_warnings,
+                'analysis_timestamp': datetime.now().isoformat()
+            }
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/alerts/active', methods=['GET'])
+def get_active_alerts():
+    try:
+        student_id = request.args.get('student_id')
+        alert_type = request.args.get('type')
+        
+        query = ScoreAlert.query.filter_by(is_resolved=False)
+        
+        if student_id:
+            query = query.filter_by(student_id=student_id)
+        if alert_type:
+            query = query.filter_by(alert_type=alert_type)
+        
+        score_alerts = query.order_by(ScoreAlert.severity.desc()).all()
+        
+        chain_alerts = ChainAlert.query.filter_by(is_resolved=False)
+        if student_id:
+            chain_alerts = chain_alerts.filter_by(student_id=student_id)
+        chain_alerts = chain_alerts.all()
+        
+        comp_alerts = ComprehensiveAlert.query.filter_by(is_acknowledged=False)
+        if student_id:
+            comp_alerts = comp_alerts.filter_by(student_id=student_id)
+        comp_alerts = comp_alerts.order_by(ComprehensiveAlert.risk_level.desc()).all()
+        
+        return jsonify({
+            'success': True,
+            'data': {
+                'score_alerts': [a.to_dict() for a in score_alerts],
+                'chain_alerts': [a.to_dict() for a in chain_alerts],
+                'comprehensive_alerts': [a.to_dict() for a in comp_alerts],
+                'summary': {
+                    'total_score_alerts': len(score_alerts),
+                    'total_chain_alerts': len(chain_alerts),
+                    'total_comp_alerts': len(comp_alerts),
+                    'high_severity': sum(1 for a in score_alerts if a.severity >= 2)
+                }
+            }
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/alerts/resolve/<int:alert_id>', methods=['POST'])
+def resolve_alert(alert_id):
+    try:
+        data = request.get_json() or {}
+        alert_type = data.get('alert_type', 'score')
+        
+        alert = None
+        if alert_type == 'score':
+            alert = ScoreAlert.query.get(alert_id)
+        elif alert_type == 'chain':
+            alert = ChainAlert.query.get(alert_id)
+        elif alert_type == 'comprehensive':
+            alert = ComprehensiveAlert.query.get(alert_id)
+        
+        if not alert:
+            return jsonify({'success': False, 'message': '预警记录不存在'}), 404
+        
+        if hasattr(alert, 'is_resolved'):
+            alert.is_resolved = True
+            alert.resolved_at = datetime.utcnow()
+        else:
+            alert.is_acknowledged = True
+            alert.acknowledged_at = datetime.utcnow()
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': '预警已处理'
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+@app.route('/api/dependency-graph', methods=['GET'])
+def get_dependency_graph():
+    try:
+        courses = Course.query.all()
+        prerequisites = Prerequisite.query.all()
+        
+        nodes = []
+        links = []
+        
+        for course in courses:
+            nodes.append({
+                'id': course.course_code,
+                'name': course.course_name,
+                'credits': course.credits,
+                'category': course.course_type or 'general'
+            })
+        
+        for prereq in prerequisites:
+            course = Course.query.get(prereq.course_id)
+            prereq_course = Course.query.get(prereq.prerequisite_id)
+            
+            if course and prereq_course:
+                links.append({
+                    'source': prereq_course.course_code,
+                    'target': course.course_code,
+                    'min_grade': prereq.min_grade,
+                    'dependency_level': prereq.dependency_level
+                })
+        
+        return jsonify({
+            'success': True,
+            'data': {
+                'nodes': nodes,
+                'links': links
             }
         })
         

@@ -18,6 +18,7 @@
                 <button class="nav-tab active" data-tab="dashboard">数据概览</button>
                 <button class="nav-tab" data-tab="students">学生管理</button>
                 <button class="nav-tab" data-tab="predict">风险预测</button>
+                <button class="nav-tab" data-tab="advanced">高级预警</button>
                 <button class="nav-tab" data-tab="model">模型管理</button>
             </nav>
         </header>
@@ -202,6 +203,173 @@
                                 <tbody id="batch-result-tbody"></tbody>
                             </table>
                         </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="advanced" class="tab-content">
+                <div class="section-card">
+                    <div class="card-header">
+                        <h3>活跃预警一览</h3>
+                        <button class="btn btn-primary" onclick="refreshAlerts()">刷新预警</button>
+                    </div>
+                    <div id="alerts-overview" class="alerts-overview">
+                        <div class="alert-stats-grid">
+                            <div class="alert-stat-card">
+                                <div class="alert-stat-value" id="alert-score-count">0</div>
+                                <div class="alert-stat-label">单科预警</div>
+                            </div>
+                            <div class="alert-stat-card">
+                                <div class="alert-stat-value" id="alert-chain-count">0</div>
+                                <div class="alert-stat-label">连锁预警</div>
+                            </div>
+                            <div class="alert-stat-card">
+                                <div class="alert-stat-value" id="alert-comp-count">0</div>
+                                <div class="alert-stat-label">综合预警</div>
+                            </div>
+                            <div class="alert-stat-card high-severity">
+                                <div class="alert-stat-value" id="alert-high-count">0</div>
+                                <div class="alert-stat-label">高严重度</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section-card">
+                    <h3>综合风险评估</h3>
+                    <form id="comprehensive-analyze-form" class="predict-form">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>学号</label>
+                                <input type="text" id="comp-student-id" placeholder="请输入学号">
+                            </div>
+                            <div class="form-group">
+                                <label>姓名</label>
+                                <input type="text" id="comp-student-name" placeholder="请输入姓名">
+                            </div>
+                        </div>
+                        <div class="two-column-grid" style="margin: 16px 0;">
+                            <div class="section-card" style="margin: 0; padding: 16px;">
+                                <h4 style="margin-bottom: 12px;">GPA趋势数据</h4>
+                                <div id="gpa-inputs-container">
+                                    <div class="gpa-input-row">
+                                        <input type="text" class="gpa-semester" placeholder="学期 (如: 2023-1)">
+                                        <input type="number" class="gpa-value" min="0" max="4" step="0.1" placeholder="GPA">
+                                    </div>
+                                </div>
+                                <button type="button" class="btn btn-outline" style="margin-top: 8px;" onclick="addGPAInput()">+ 添加学期</button>
+                            </div>
+                            <div class="section-card" style="margin: 0; padding: 16px;">
+                                <h4 style="margin-bottom: 12px;">成绩数据</h4>
+                                <div id="score-inputs-container">
+                                    <div class="score-input-row">
+                                        <input type="text" class="score-subject" placeholder="科目">
+                                        <input type="number" class="score-current" min="0" max="100" placeholder="当前成绩">
+                                        <input type="number" class="score-previous" min="0" max="100" placeholder="上次成绩">
+                                    </div>
+                                </div>
+                                <button type="button" class="btn btn-outline" style="margin-top: 8px;" onclick="addScoreInput()">+ 添加科目</button>
+                            </div>
+                        </div>
+                        <div class="form-group checkbox">
+                            <label>
+                                <input type="checkbox" id="use-db-data">
+                                使用数据库中的已有数据（如果存在）
+                            </label>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-block">执行综合风险分析</button>
+                    </form>
+                </div>
+
+                <div id="comprehensive-result" style="display: none;">
+                    <div class="section-card">
+                        <h3>综合风险分析结果</h3>
+                        <div class="comprehensive-risk-display">
+                            <div class="risk-score-circle" id="risk-score-circle">
+                                <div class="score-value" id="final-risk-score">0</div>
+                                <div class="score-label">综合风险分</div>
+                            </div>
+                            <div class="risk-info-detail">
+                                <div class="risk-level-badge" id="risk-level-badge">
+                                    <span id="risk-level-text">低风险</span>
+                                </div>
+                                <div class="risk-description" id="risk-description">
+                                    学生表现良好
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="component-analysis">
+                            <h4>风险成分分析</h4>
+                            <div class="component-bars">
+                                <div class="component-bar-item">
+                                    <div class="component-bar-header">
+                                        <span>GPA趋势风险</span>
+                                        <span class="score-text" id="gpa-risk-score">0</span>
+                                    </div>
+                                    <div class="bar-container">
+                                        <div class="bar-fill gpa-bar" id="gpa-bar" style="width: 0%"></div>
+                                    </div>
+                                </div>
+                                <div class="component-bar-item">
+                                    <div class="component-bar-header">
+                                        <span>单科断崖风险</span>
+                                        <span class="score-text" id="drop-risk-score">0</span>
+                                    </div>
+                                    <div class="bar-container">
+                                        <div class="bar-fill drop-bar" id="drop-bar" style="width: 0%"></div>
+                                    </div>
+                                </div>
+                                <div class="component-bar-item">
+                                    <div class="component-bar-header">
+                                        <span>连锁预警风险</span>
+                                        <span class="score-text" id="chain-risk-score">0</span>
+                                    </div>
+                                    <div class="bar-container">
+                                        <div class="bar-fill chain-bar" id="chain-bar" style="width: 0%"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="intervention-suggestions">
+                            <h4>干预建议</h4>
+                            <ul id="suggestions-list">
+                                <li>暂无建议</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section-card">
+                    <div class="card-header">
+                        <h3>先修课依赖图谱</h3>
+                        <div class="header-actions">
+                            <button class="btn btn-primary" onclick="showAddCourseModal()">添加课程</button>
+                            <button class="btn btn-success" onclick="showAddPrereqModal()">添加依赖</button>
+                        </div>
+                    </div>
+                    <div id="dependency-graph" class="chart-container" style="height: 400px;"></div>
+                </div>
+
+                <div class="section-card">
+                    <h3>预警详情列表</h3>
+                    <div class="table-container">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>预警类型</th>
+                                    <th>学号</th>
+                                    <th>详情</th>
+                                    <th>严重度</th>
+                                    <th>时间</th>
+                                    <th>操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="alerts-tbody">
+                                <tr><td colspan="6" class="no-data">暂无预警数据</td></tr>
+                            </tbody>
+                        </table>
                     </div>
                 </div>
             </section>
