@@ -15,24 +15,34 @@ class GPATrendAnalyzer:
     CONSECUTIVE_DROP_THRESHOLD = 2
     
     def __init__(self):
-        self.gpa_100_scale = {
-            4.0: (90, 100),
-            3.7: (85, 89),
-            3.3: (82, 84),
-            3.0: (78, 81),
-            2.7: (75, 77),
-            2.3: (72, 74),
-            2.0: (68, 71),
-            1.7: (65, 67),
-            1.3: (62, 64),
-            1.0: (60, 61),
-            0.0: (0, 59)
-        }
+        self.gpa_scale = [
+            (4.0, 3.7, 90, 100),
+            (3.7, 3.3, 85, 90),
+            (3.3, 3.0, 82, 85),
+            (3.0, 2.7, 78, 82),
+            (2.7, 2.3, 75, 78),
+            (2.3, 2.0, 72, 75),
+            (2.0, 1.7, 68, 72),
+            (1.7, 1.3, 65, 68),
+            (1.3, 1.0, 62, 65),
+            (1.0, 0.0, 60, 62),
+        ]
     
     def gpa_to_100(self, gpa: float) -> float:
-        for gpa_val, (low, high) in self.gpa_100_scale.items():
-            if gpa >= gpa_val:
-                return low + (high - low) * (gpa - gpa_val) / (gpa_val - (gpa_val - 0.3) if gpa_val > 0 else 1)
+        if gpa >= 4.0:
+            return 100.0
+        if gpa < 0.0:
+            return 0.0
+        
+        for gpa_high, gpa_low, score_low, score_high in self.gpa_scale:
+            if gpa_low <= gpa < gpa_high:
+                gpa_span = gpa_high - gpa_low
+                score_span = score_high - score_low
+                if gpa_span == 0:
+                    return score_low
+                ratio = (gpa - gpa_low) / gpa_span
+                return score_low + score_span * ratio
+        
         return 0.0
     
     def analyze_student_trend(self, gpa_records: List[Dict]) -> Dict:
